@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sales Pipeline Board</title>
+<style>
+  :root { --bg:#eef1f5; --ink:#1a2230; --mute:#6c7789; --line:#d9dfe8; --a:#2563eb; --won:#16a34a; --lost:#9ca3af; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:26px 22px 10px; display:flex; flex-wrap:wrap; gap:16px; align-items:end; justify-content:space-between; }
+  h1 { margin:0; font-size:1.9rem; } .mute { color:var(--mute); }
+  .kpi { display:flex; gap:12px; }
+  .kpi div { background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 16px; font-size:.8rem; color:var(--mute); }
+  .kpi b { display:block; font-size:1.3rem; color:var(--ink); font-variant-numeric:tabular-nums; }
+  form { display:flex; gap:8px; padding:6px 22px 14px; flex-wrap:wrap; }
+  input { padding:9px 11px; border:1px solid var(--line); border-radius:8px; font-size:.9rem; }
+  button { padding:9px 14px; border:0; border-radius:8px; background:var(--a); color:#fff; cursor:pointer; }
+  .board { display:grid; grid-template-columns:repeat(6, minmax(190px, 1fr)); gap:12px; padding:0 22px 30px; overflow-x:auto; }
+  .col { background:#e3e8ef; border-radius:12px; padding:10px; min-height:320px; }
+  .col.over { outline:2px dashed var(--a); }
+  .col h3 { margin:2px 4px 4px; font-size:.9rem; display:flex; justify-content:space-between; }
+  .col small { display:block; margin:0 4px 10px; color:var(--mute); font-size:.75rem; }
+  .deal { background:#fff; border-radius:10px; padding:10px 12px; margin-bottom:8px; box-shadow:0 1px 2px rgba(0,0,0,.06); cursor:grab; font-size:.88rem; }
+  .deal b { display:block; } .deal .v { color:var(--a); font-weight:700; margin-top:4px; }
+  .deal .row { display:flex; justify-content:space-between; color:var(--mute); font-size:.75rem; margin-top:4px; }
+  .deal .x { cursor:pointer; }
+  .col[data-s="Won"] .deal { border-left:4px solid var(--won); } .col[data-s="Lost"] .deal { opacity:.6; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Sales Pipeline Board</h1><div class="mute">Drag deals between stages. The forecast weights each deal by its stage's win probability.</div></div>
+  <div class="kpi" id="kpi"></div>
+</header>
+<form id="f">
+  <input id="n" placeholder="Deal / company" required>
+  <input id="v" type="number" placeholder="Value (USD)" min="0" required>
+  <input id="d" type="date" title="Expected close">
+  <button>Add deal</button>
+</form>
+<div class="board" id="board"></div>
+<script>
+const STAGES = [["Lead", .1], ["Qualified", .25], ["Proposal", .5], ["Negotiation", .75], ["Won", 1], ["Lost", 0]];
+const P = Object.fromEntries(STAGES);
+let deals = JSON.parse(localStorage.getItem("pipe.v1") || "null") || [
+  { id: 1, n: "Northwind Snacks – retail pouches", v: 42000, s: "Proposal", d: "2027-01-20" },
+  { id: 2, n: "Blue Harbor Coffee – valve bags", v: 18500, s: "Qualified", d: "2027-02-10" },
+  { id: 3, n: "Pine & Co – pet food 2 kg", v: 65000, s: "Negotiation", d: "2026-12-30" },
+  { id: 4, n: "Solaris – sample run", v: 3200, s: "Lead", d: "" },
+  { id: 5, n: "Maple Bakery – kraft bags", v: 12800, s: "Won", d: "2026-11-28" },
+];
+const save = () => localStorage.setItem("pipe.v1", JSON.stringify(deals));
+const $ = n => "$" + Math.round(n).toLocaleString();
+const esc = s => String(s).replace(/[<&]/g, c => ({ "<": "&lt;", "&": "&amp;" }[c]));
+function render() {
+  const open = deals.filter(d => d.s !== "Won" && d.s !== "Lost");
+  const won = deals.filter(d => d.s === "Won"), lost = deals.filter(d => d.s === "Lost");
+  document.getElementById('kpi').innerHTML =
+    `<div><b>${$(open.reduce((a, d) => a + d.v, 0))}</b>Open pipeline</div>
+     <div><b>${$(open.reduce((a, d) => a + d.v * P[d.s], 0))}</b>Weighted forecast</div>
+     <div><b>${$(won.reduce((a, d) => a + d.v, 0))}</b>Won</div>
+     <div><b>${won.length + lost.length ? Math.round(won.length / (won.length + lost.length) * 100) : 0}%</b>Win rate</div>`;
+  document.getElementById('board').innerHTML = STAGES.map(([s, p]) => {
+    const list = deals.filter(d => d.s === s);
+    return `<div class="col" data-s="${s}"><h3>${s}<span>${list.length}</span></h3><small>${Math.round(p * 100)}% · ${$(list.reduce((a, d) => a + d.v, 0))}</small>
+      ${list.map(d => `<div class="deal" draggable="true" data-id="${d.id}"><b>${esc(d.n)}</b><div class="v">${$(d.v)}</div>
+      <div class="row"><span>${d.d ? "Close " + d.d : "No date"}</span><span class="x" data-x="${d.id}">✕</span></div></div>`).join("")}</div>`;
+  }).join("");
+}
+const board = document.getElementById('board');
+board.addEventListener('dragstart', e => { const c = e.target.closest('.deal'); if (c) e.dataTransfer.setData("text", c.dataset.id); });
+board.addEventListener('dragover', e => { const col = e.target.closest('.col'); if (col) { e.preventDefault(); col.classList.add('over'); } });
+board.addEventListener('dragleave', e => { const col = e.target.closest('.col'); if (col) col.classList.remove('over'); });
+board.addEventListener('drop', e => {
+  const col = e.target.closest('.col'); if (!col) return; e.preventDefault();
+  const d = deals.find(x => x.id == e.dataTransfer.getData("text")); if (d) { d.s = col.dataset.s; save(); render(); }
+});
+board.addEventListener('click', e => { if (e.target.dataset.x) { deals = deals.filter(d => d.id != e.target.dataset.x); save(); render(); } });
+document.getElementById('f').onsubmit = e => {
+  e.preventDefault();
+  deals.push({ id: Date.now(), n: n.value.trim(), v: +v.value, s: "Lead", d: d.value });
+  save(); render(); e.target.reset();
+};
+render();
+</script>
+</body>
+</html>
